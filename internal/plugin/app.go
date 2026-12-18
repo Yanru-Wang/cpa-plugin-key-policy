@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"sort"
 	"strings"
 	"sync"
@@ -531,6 +532,7 @@ func (a *App) managementRegistration() ManagementRegistrationResponse {
 		},
 		Resources: []ResourceRoute{
 			{Path: web.IndexPath, Menu: "Key Policy", Description: "Web UI for managing downstream CPA key policies (create keys, pick models)."},
+			{Path: web.SelfIndexPath, Menu: "Key Usage", Description: "Read-only usage page for downstream key holders; authenticate with your own cpa_… key."},
 		},
 	}
 }
@@ -546,7 +548,14 @@ func (a *App) handleManagement(raw []byte) ([]byte, error) {
 	// the same management.handle method by CPA's ServeResourceHTTP.
 	resourcePrefix := "/v0/resource/plugins/" + PluginID
 	if req.Method == http.MethodGet && strings.HasPrefix(path, resourcePrefix) {
-		status, headers, body := web.Serve(strings.TrimPrefix(path, resourcePrefix))
+		rel := strings.TrimPrefix(path, resourcePrefix)
+		// Key-holder self-service: CPA does not authenticate resource GETs, so
+		// the plugin validates the presented downstream key itself. No id is
+		// accepted from the caller — the identity comes from the key.
+		if strings.TrimRight(rel, "/") == "/self-usage" {
+			return OKEnvelope(a.selfUsage(req.Headers, req.Query))
+		}
+		status, headers, body := web.Serve(rel)
 		return OKEnvelope(ManagementResponse{StatusCode: status, Headers: headers, Body: body})
 	}
 
@@ -852,6 +861,28 @@ func (a *App) resetRPM(id string) ManagementResponse {
 // keyUsage returns the per-alias usage breakdown for one downstream key (the
 // key detail subpage data source). id is taken from the query string (or body),
 // matching the rotate/reset-rpm/delete convention.
+// selfUsage serves a narrow, read-only usage view to a downstream key holder.
+// The identity is derived from the cpa_… key they present; no key id is taken
+// from the request, so one holder cannot read another key's usage.
+func (a *App) selfUsage(headers http.Header, query url.Values) ManagementResponse {
+	key := a.store.FindByAPIKey(policy.ExtractAPIKey(headers, query))
+	if key == nil || !key.Enabled {
+		return jsonError(http.StatusUnauthorized, "invalid_key", "a valid enabled downstream key is required")
+	}
+	_, aliases, ok := a.store.AliasUsageFor(key.ID)
+	if !ok {
+		return jsonError(http.StatusUnauthorized, "invalid_key", "key not found")
+	}
+	return jsonResponse(http.StatusOK, map[string]any{
+		"key_id":           key.ID,
+		"key_name":         key.Name,
+		"daily_limit_usd":  key.DailyLimitUSD,
+		"weekly_limit_usd": key.WeeklyLimitUSD,
+		"usage":            a.store.UsageSummaryFor(*key),
+		"aliases":          aliases,
+	})
+}
+
 func (a *App) keyUsage(id string) ManagementResponse {
 	id = strings.TrimSpace(id)
 	if id == "" {

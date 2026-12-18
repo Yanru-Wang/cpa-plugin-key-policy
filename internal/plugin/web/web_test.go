@@ -25,6 +25,19 @@ func TestServeIndex(t *testing.T) {
 	}
 }
 
+func TestServeSelfPage(t *testing.T) {
+	status, headers, body := Serve("/self")
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, want 200", status)
+	}
+	if got := headers.Get("Content-Type"); got != "text/html; charset=utf-8" {
+		t.Fatalf("content-type = %q, want text/html", got)
+	}
+	if !contains(body, "window.location.hash") {
+		t.Fatal("self page should carry the hash-router bootstrap")
+	}
+}
+
 func TestServeTrailingSlashTrimmed(t *testing.T) {
 	status, _, _ := Serve("/index.html/")
 	if status != http.StatusOK {

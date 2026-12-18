@@ -868,3 +868,39 @@ keys:
 		t.Fatal("auth should succeed after usage.handle releases the lease")
 	}
 }
+
+func TestSelfUsageEndpointAuthenticatesWithDownstreamKey(t *testing.T) {
+	app, plain := configureTestApp(t)
+	request := func(headers http.Header, query url.Values) ManagementResponse {
+		t.Helper()
+		req, _ := json.Marshal(ManagementRequest{
+			Method:  http.MethodGet,
+			Path:    "/v0/resource/plugins/cpa-key-policy/self-usage",
+			Headers: headers,
+			Query:   query,
+		})
+		raw, err := app.HandleMethod(MethodManagementHandle, req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return managementResponseFromEnvelope(t, raw)
+	}
+	authed := request(http.Header{"Authorization": {"Bearer " + plain}}, url.Values{"id": {"someone-else"}})
+	if authed.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", authed.StatusCode, authed.Body)
+	}
+	var got struct {
+		KeyID   string                   `json:"key_id"`
+		Aliases []policy.AliasUsageEntry `json:"aliases"`
+	}
+	if err := json.Unmarshal(authed.Body, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.KeyID != "team-a" || len(got.Aliases) != 1 {
+		t.Fatalf("self usage = %+v, want team-a with one alias", got)
+	}
+	unauthed := request(http.Header{}, nil)
+	if unauthed.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated status = %d, want 401", unauthed.StatusCode)
+	}
+}

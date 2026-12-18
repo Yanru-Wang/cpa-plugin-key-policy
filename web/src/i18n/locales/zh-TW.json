@@ -149,6 +149,21 @@
     "hitRate": "命中 {{rate}}%",
     "calls": "呼叫次（今日 / 本週）"
   },
+  "selfUsage": {
+    "title": "我的用量",
+    "keyLabel": "下游 API Key",
+    "placeholder": "貼上你的 cpa_… key",
+    "load": "查詢用量",
+    "refresh": "重新整理",
+    "logout": "登出",
+    "hint": "僅使用你自己的 key 查詢；只保存在目前瀏覽器工作階段，不寫入本機儲存。",
+    "invalid": "key 無效或已停用",
+    "loadFailed": "用量載入失敗",
+    "limit": "上限",
+    "used": "已用",
+    "remaining": "剩餘",
+    "unlimited": "不限"
+  },
   "keyUsage": {
     "title": "Key 用量詳情",
     "back": "← 返回",

@@ -158,6 +158,21 @@
     "hitRate": "命中 {{rate}}%",
     "calls": "调用次（今日 / 本周）"
   },
+  "selfUsage": {
+    "title": "我的用量",
+    "keyLabel": "下游 API Key",
+    "placeholder": "粘贴你的 cpa_… key",
+    "load": "查询用量",
+    "refresh": "刷新",
+    "logout": "退出",
+    "hint": "仅用你自己的 key 查询；只保存在当前浏览器会话，不写入本地存储。",
+    "invalid": "key 无效或已禁用",
+    "loadFailed": "用量加载失败",
+    "limit": "上限",
+    "used": "已用",
+    "remaining": "剩余",
+    "unlimited": "不限"
+  },
   "keyUsage": {
     "title": "Key 用量详情",
     "back": "← 返回",

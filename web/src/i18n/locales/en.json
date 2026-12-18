@@ -158,6 +158,21 @@
     "hitRate": "{{rate}}% hit",
     "calls": "calls (today / week)"
   },
+  "selfUsage": {
+    "title": "My usage",
+    "keyLabel": "Downstream API key",
+    "placeholder": "Paste your cpa_… key",
+    "load": "View usage",
+    "refresh": "Refresh",
+    "logout": "Sign out",
+    "hint": "Only your own key is used. It stays in this browser session only.",
+    "invalid": "Invalid or disabled key",
+    "loadFailed": "Could not load usage",
+    "limit": "Limit",
+    "used": "Used",
+    "remaining": "Remaining",
+    "unlimited": "Unlimited"
+  },
   "keyUsage": {
     "title": "Key usage detail",
     "back": "← Back",

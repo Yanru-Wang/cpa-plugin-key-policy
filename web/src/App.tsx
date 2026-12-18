@@ -7,6 +7,7 @@ import KeyList from "./pages/KeyList";
 import KeyNew from "./pages/KeyNew";
 import KeyEdit from "./pages/KeyEdit";
 import KeyUsage from "./pages/KeyUsage";
+import SelfUsage from "./pages/SelfUsage";
 import ModelPick from "./pages/ModelPick";
 import Mapping, { AliasEditForm, RuleEditForm } from "./pages/Mapping";
 
@@ -106,6 +107,7 @@ function Shell() {
 export default function App() {
   return (
     <Routes>
+      <Route path="/self" element={<SelfUsage />} />
       <Route path="/*" element={<Shell />} />
     </Routes>
   );

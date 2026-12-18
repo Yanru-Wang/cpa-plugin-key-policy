@@ -124,6 +124,7 @@ export interface KeyUsageResponse {
   daily_limit_usd: number;
   weekly_limit_usd: number;
   aliases: AliasUsageEntry[];
+  usage?: UsageSummary;
 }
 
 // A model the user can pick when creating/editing a key.

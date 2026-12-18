@@ -22,10 +22,16 @@ const contentType = "text/html; charset=utf-8"
 // is served at.
 const IndexPath = "/index.html"
 
+// SelfIndexPath is the key-holder-facing entry point. It serves the same
+// single-file SPA; the client renders the self-service route and calls the
+// /self-usage resource with the key holder's own cpa_… key.
+const SelfIndexPath = "/self"
+
 // Serve returns a management response for a plugin resource GET request. It
-// only handles the index page; any other path yields 404.
+// only handles the index/self pages; any other path yields 404.
 func Serve(path string) (status int, headers http.Header, body []byte) {
-	if strings.TrimRight(path, "/") != IndexPath {
+	trimmed := strings.TrimRight(path, "/")
+	if trimmed != IndexPath && trimmed != SelfIndexPath {
 		return http.StatusNotFound, http.Header{"Content-Type": []string{"text/plain; charset=utf-8"}}, []byte("not found")
 	}
 	return http.StatusOK, http.Header{"Content-Type": []string{contentType}}, indexHTML

@@ -7,6 +7,14 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      // The self-service resource is served at .../cpa-key-policy/self.
+      // HashRouter needs the hash before React mounts, so set it here for
+      // that entry point only; the admin index page is untouched.
+      if (window.location.pathname.replace(/\/+$/, "").endsWith("/self")) {
+        window.location.hash = "#/self";
+      }
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
