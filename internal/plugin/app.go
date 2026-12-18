@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"cpa-key-policy/internal/plugin/web"
 	"cpa-key-policy/internal/policy"
@@ -509,6 +510,7 @@ func (a *App) managementRegistration() ManagementRegistrationResponse {
 			{Method: http.MethodDelete, Path: base + "/keys", Description: "Delete a downstream CPA key policy by id."},
 			{Method: http.MethodPost, Path: base + "/keys/rotate", Description: "Rotate one downstream CPA key by id."},
 			{Method: http.MethodPost, Path: base + "/keys/reset-rpm", Description: "Reset one downstream CPA key RPM counter by id."},
+			{Method: http.MethodPost, Path: base + "/usage/sync-weekly", Description: "Align weekly usage windows to an upstream quota cycle; key_ids limits it to the given keys (default: all)."},
 			{Method: http.MethodGet, Path: base + "/keys/usage", Description: "Per-alias usage breakdown for one downstream CPA key by id."},
 			{Method: http.MethodGet, Path: base + "/status", Description: "Show cpa-key-policy runtime status."},
 			{Method: http.MethodGet, Path: base + "/settings", Description: "Show scheduler settings."},
@@ -558,6 +560,8 @@ func (a *App) handleManagement(raw []byte) ([]byte, error) {
 		return OKEnvelope(a.rotateKey(idFromRequest(req.Query, req.Body)))
 	case req.Method == http.MethodPost && path == base+"/keys/reset-rpm":
 		return OKEnvelope(a.resetRPM(idFromRequest(req.Query, req.Body)))
+	case req.Method == http.MethodPost && path == base+"/usage/sync-weekly":
+		return OKEnvelope(a.syncWeeklyUsage(req.Body))
 	case req.Method == http.MethodGet && path == base+"/keys/usage":
 		return OKEnvelope(a.keyUsage(idFromRequest(req.Query, req.Body)))
 	case req.Method == http.MethodGet && path == base+"/status":
@@ -612,6 +616,47 @@ func (a *App) updateSchedulerSettings(body []byte) ManagementResponse {
 	}
 	a.clearSchedulerState()
 	return a.schedulerSettings()
+}
+
+func (a *App) syncWeeklyUsage(body []byte) ManagementResponse {
+	var req struct {
+		WindowStart time.Time `json:"window_start"`
+		Reset       bool      `json:"reset"`
+		KeyIDs      []string  `json:"key_ids"`
+	}
+	if err := json.Unmarshal(body, &req); err != nil {
+		return jsonError(http.StatusBadRequest, "invalid_json", err.Error())
+	}
+	if req.WindowStart.IsZero() {
+		return jsonError(http.StatusBadRequest, "invalid_window_start", "window_start is required")
+	}
+	keyIDs := make([]string, 0, len(req.KeyIDs))
+	for _, id := range req.KeyIDs {
+		if id = strings.TrimSpace(id); id != "" {
+			keyIDs = append(keyIDs, id)
+		}
+	}
+	if len(keyIDs) > 0 {
+		known := make(map[string]struct{})
+		for _, key := range a.store.Keys() {
+			known[key.ID] = struct{}{}
+		}
+		for _, id := range keyIDs {
+			if _, ok := known[id]; !ok {
+				return jsonError(http.StatusBadRequest, "unknown_key", "unknown key id: "+id)
+			}
+		}
+	}
+	count, err := a.store.SyncWeeklyWindow(req.WindowStart, req.Reset, keyIDs)
+	if err != nil {
+		return jsonError(http.StatusInternalServerError, "sync_failed", err.Error())
+	}
+	return jsonResponse(http.StatusOK, map[string]any{
+		"synced": true, "reset": req.Reset, "keys": count,
+		"key_ids":      keyIDs,
+		"window_start": req.WindowStart.UTC(),
+		"reset_at":     req.WindowStart.UTC().Add(7 * 24 * time.Hour),
+	})
 }
 
 type keyWriteRequest struct {

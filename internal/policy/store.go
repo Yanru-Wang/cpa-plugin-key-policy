@@ -705,6 +705,21 @@ func (s *Store) ResetUsage(id string) {
 	}
 }
 
+// SyncWeeklyWindow aligns in-memory weekly ledgers to an upstream quota cycle
+// and persists the result before returning. keyIDs limits the sync to those
+// keys; an empty list syncs every key.
+func (s *Store) SyncWeeklyWindow(start time.Time, reset bool, keyIDs []string) (int, error) {
+	_, usage := s.runtimeComponents()
+	if usage == nil {
+		return 0, errors.New("usage ledger is not configured")
+	}
+	count := usage.syncWeeklyWindow(start, reset, keyIDs)
+	if err := s.FlushUsage(); err != nil {
+		return 0, err
+	}
+	return count, nil
+}
+
 // AliasUsageFor returns a per-alias usage breakdown for the key with the given
 // id, for the key detail management API. Returns the key config, the alias
 // rows, and whether the key was found. Configured-but-unused aliases appear

@@ -46,6 +46,76 @@ func hashForUsageTest(t *testing.T, key string) string {
 	return h
 }
 
+func TestDailyWindowResetsAtBeijingMidnight(t *testing.T) {
+	before := time.Date(2026, 8, 25, 15, 59, 59, 0, time.UTC) // 23:59:59 Beijing
+	after := time.Date(2026, 8, 25, 16, 0, 0, 0, time.UTC)    // 00:00:00 Beijing
+	ledger := newUsageLedger(func() time.Time { return before })
+	state := ledger.entryLocked("beijing-boundary")
+	ledger.ensureDailyWindowLocked(state, before)
+	state.Daily.TotalUSD = 3.88
+	if got := state.Daily.WindowStart; !got.Equal(time.Date(2026, 8, 24, 16, 0, 0, 0, time.UTC)) {
+		t.Fatalf("window before Beijing midnight = %v", got)
+	}
+	ledger.ensureDailyWindowLocked(state, after)
+	if state.Daily.TotalUSD != 0 {
+		t.Fatalf("daily total after Beijing midnight = %v, want 0", state.Daily.TotalUSD)
+	}
+	if got := state.Daily.WindowStart; !got.Equal(after) {
+		t.Fatalf("window after Beijing midnight = %v, want %v", got, after)
+	}
+}
+
+func TestSyncWeeklyWindowPreservesOrResetsUsage(t *testing.T) {
+	ledger := newUsageLedger(func() time.Time { return time.Date(2026, 8, 29, 8, 0, 0, 0, time.UTC) })
+	st := ledger.entryLocked("alice")
+	st.Weekly = UsageWindow{WindowStart: time.Date(2026, 8, 25, 14, 13, 0, 0, time.UTC), TotalUSD: 12.5, CallCount: 7}
+	st.ByAlias["gpt"] = AliasUsageWindows{Weekly: st.Weekly}
+	start := time.Date(2026, 8, 27, 16, 31, 21, 0, time.UTC)
+	if got := ledger.syncWeeklyWindow(start, false, nil); got != 1 {
+		t.Fatalf("preserve sync count = %d", got)
+	}
+	if st.Weekly.TotalUSD != 12.5 || !st.Weekly.WindowStart.Equal(start) {
+		t.Fatalf("preserve sync = %+v", st.Weekly)
+	}
+	ledger.syncWeeklyWindow(start.Add(7*24*time.Hour), true, nil)
+	if st.Weekly.TotalUSD != 0 || st.Weekly.CallCount != 0 {
+		t.Fatalf("reset sync = %+v", st.Weekly)
+	}
+	if got := st.ByAlias["gpt"].Weekly.TotalUSD; got != 0 {
+		t.Fatalf("alias reset total = %v", got)
+	}
+}
+
+func TestSyncWeeklyWindowOnlyTouchesListedKeys(t *testing.T) {
+	ledger := newUsageLedger(func() time.Time { return time.Date(2026, 8, 29, 8, 0, 0, 0, time.UTC) })
+	alice := ledger.entryLocked("alice")
+	alice.Weekly = UsageWindow{WindowStart: time.Date(2026, 8, 25, 14, 13, 0, 0, time.UTC), TotalUSD: 12.5, CallCount: 7}
+	alice.ByAlias["gpt"] = AliasUsageWindows{Weekly: alice.Weekly}
+	bob := ledger.entryLocked("bob")
+	bob.Weekly = UsageWindow{WindowStart: time.Date(2026, 8, 25, 14, 13, 0, 0, time.UTC), TotalUSD: 30, CallCount: 11}
+	bob.ByAlias["gpt"] = AliasUsageWindows{Weekly: bob.Weekly}
+
+	start := time.Date(2026, 8, 27, 16, 31, 21, 0, time.UTC)
+	if got := ledger.syncWeeklyWindow(start, true, []string{"alice", " "}); got != 1 {
+		t.Fatalf("scoped reset count = %d, want 1", got)
+	}
+	if alice.Weekly.TotalUSD != 0 || !alice.Weekly.WindowStart.Equal(start) {
+		t.Fatalf("alice reset = %+v", alice.Weekly)
+	}
+	if got := alice.ByAlias["gpt"].Weekly.TotalUSD; got != 0 {
+		t.Fatalf("alice alias reset total = %v", got)
+	}
+	if bob.Weekly.TotalUSD != 30 || bob.Weekly.CallCount != 11 {
+		t.Fatalf("bob must stay untouched, got %+v", bob.Weekly)
+	}
+	if !bob.Weekly.WindowStart.Equal(time.Date(2026, 8, 25, 14, 13, 0, 0, time.UTC)) {
+		t.Fatalf("bob window start moved: %+v", bob.Weekly)
+	}
+	if got := bob.ByAlias["gpt"].Weekly.TotalUSD; got != 30 {
+		t.Fatalf("bob alias total = %v, want 30", got)
+	}
+}
+
 func TestUsageRecordAndOverLimitDaily(t *testing.T) {
 	now := time.Date(2026, 6, 29, 10, 0, 0, 0, time.UTC)
 	store, tm := newClockedStore(t, now)
@@ -66,7 +136,7 @@ func TestUsageRecordAndOverLimitDaily(t *testing.T) {
 	if d.Allowed || !d.CostLimited || d.Reason != "daily_exceeded" {
 		t.Fatalf("at-limit request should be rejected on the next Authenticate: %+v", d)
 	}
-	// Crossing UTC midnight resets the daily window.
+	// Crossing Beijing midnight resets the daily window.
 	tm = tm.Add(14 * time.Hour) // next day
 	store.SetClock(func() time.Time { return tm })
 	d = store.Authenticate("POST", "/v1/chat/completions", headers, nil, []byte(`{"model":"fast"}`))

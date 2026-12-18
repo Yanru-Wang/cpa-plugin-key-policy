@@ -2,6 +2,7 @@ package policy
 
 import (
 	"sort"
+	"strings"
 	"sync"
 	"time"
 )
@@ -10,9 +11,10 @@ const (
 	dayWindow          = 24 * time.Hour
 	weekWindow         = 7 * 24 * time.Hour
 	usageFlushInterval = 15 * time.Second
+	beijingUTCOffset   = 8 * time.Hour
 )
 
-// usageLedger tracks per-key dollar usage with a daily window (UTC midnight
+// usageLedger tracks per-key dollar usage with a daily window (Beijing midnight
 // reset) and a rolling 7-day weekly window. Usage is also broken down per alias.
 //
 // It is the in-memory source of truth; a background flusher periodically
@@ -36,12 +38,18 @@ func newUsageLedger(now func() time.Time) *usageLedger {
 func (l *usageLedger) loadFromState(usage map[string]*UsageState) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	now := l.now()
 	l.entries = make(map[string]*UsageState, len(usage))
 	for id, st := range usage {
 		if st == nil {
 			continue
 		}
 		cp := *st
+		l.ensureDailyWindowLocked(&cp, now)
+		for alias, windows := range cp.ByAlias {
+			l.ensureAliasWindowLocked(&windows.Daily, true, now)
+			cp.ByAlias[alias] = windows
+		}
 		l.entries[id] = &cp
 	}
 }
@@ -73,12 +81,27 @@ func (l *usageLedger) entryLocked(id string) *UsageState {
 	return st
 }
 
-// ensureDailyWindow resets the daily window if we crossed UTC midnight since it
-// last started. Caller must hold the mutex.
+// beijingDayStartUTC returns the UTC instant corresponding to 00:00 in Beijing.
+// China Standard Time has no daylight-saving transitions, so a fixed UTC+8
+// offset is both deterministic and independent of host tzdata.
+func beijingDayStartUTC(now time.Time) time.Time {
+	return now.UTC().Add(beijingUTCOffset).Truncate(dayWindow).Add(-beijingUTCOffset)
+}
+
+func sameBeijingDay(a, b time.Time) bool {
+	return beijingDayStartUTC(a).Equal(beijingDayStartUTC(b))
+}
+
+// ensureDailyWindow resets the daily window if Beijing midnight was crossed.
+// Caller must hold the mutex.
 func (l *usageLedger) ensureDailyWindowLocked(st *UsageState, now time.Time) {
-	startOfDay := now.UTC().Truncate(dayWindow)
-	if st.Daily.WindowStart.IsZero() || !sameDay(st.Daily.WindowStart, startOfDay) {
+	startOfDay := beijingDayStartUTC(now)
+	if st.Daily.WindowStart.IsZero() || !sameBeijingDay(st.Daily.WindowStart, now) {
 		st.Daily = UsageWindow{WindowStart: startOfDay}
+	} else {
+		// Normalize legacy window starts without discarding usage from the same
+		// Beijing calendar day.
+		st.Daily.WindowStart = startOfDay
 	}
 }
 
@@ -95,21 +118,17 @@ func (l *usageLedger) ensureWeeklyWindowLocked(st *UsageState, now time.Time) {
 // ensureAliasWindow applies the same window logic to a per-alias daily/weekly slice.
 func (l *usageLedger) ensureAliasWindowLocked(w *UsageWindow, daily bool, now time.Time) {
 	if daily {
-		startOfDay := now.UTC().Truncate(dayWindow)
-		if w.WindowStart.IsZero() || !sameDay(w.WindowStart, startOfDay) {
+		startOfDay := beijingDayStartUTC(now)
+		if w.WindowStart.IsZero() || !sameBeijingDay(w.WindowStart, now) {
 			*w = UsageWindow{WindowStart: startOfDay}
+		} else {
+			w.WindowStart = startOfDay
 		}
 		return
 	}
 	if w.WindowStart.IsZero() || now.Sub(w.WindowStart) >= weekWindow {
 		*w = UsageWindow{WindowStart: now.UTC()}
 	}
-}
-
-func sameDay(a, b time.Time) bool {
-	a = a.UTC()
-	b = b.UTC()
-	return a.Year() == b.Year() && a.Month() == b.Month() && a.Day() == b.Day()
 }
 
 // RecordCost adds a dollar amount for a key+alias to the daily, weekly, and
@@ -262,6 +281,51 @@ func (l *usageLedger) resetUsage(id string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	delete(l.entries, id)
+}
+
+// syncWeeklyWindow aligns every key's weekly accounting window with an
+// externally observed upstream quota cycle. When reset is false, accumulated
+// usage is preserved and only the timestamps are corrected. When reset is
+// true, the new upstream cycle starts with empty totals. keyIDs limits the
+// alignment to the listed keys (every key when empty), so one upstream
+// account's reset can drive exactly the downstream keys riding on that
+// account.
+func (l *usageLedger) syncWeeklyWindow(start time.Time, reset bool, keyIDs []string) int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	start = start.UTC()
+	only := make(map[string]struct{}, len(keyIDs))
+	for _, id := range keyIDs {
+		if id = strings.TrimSpace(id); id != "" {
+			only[id] = struct{}{}
+		}
+	}
+	updated := 0
+	for id, st := range l.entries {
+		if st == nil {
+			continue
+		}
+		if len(only) > 0 {
+			if _, ok := only[id]; !ok {
+				continue
+			}
+		}
+		if reset {
+			st.Weekly = UsageWindow{WindowStart: start}
+		} else {
+			st.Weekly.WindowStart = start
+		}
+		for alias, windows := range st.ByAlias {
+			if reset {
+				windows.Weekly = UsageWindow{WindowStart: start}
+			} else {
+				windows.Weekly.WindowStart = start
+			}
+			st.ByAlias[alias] = windows
+		}
+		updated++
+	}
+	return updated
 }
 
 // AliasUsageEntry is one row of the per-alias usage breakdown reported by the

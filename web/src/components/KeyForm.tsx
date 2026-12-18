@@ -364,7 +364,7 @@ export default function KeyForm({
                   className="input"
                   type="number"
                   min={0}
-                  step="0.01"
+                  step="0.0001"
                   value={row.input_price_per_million}
                   onChange={(e) => setPrice(m, "input_price_per_million", e.target.value)}
                 />
@@ -375,7 +375,7 @@ export default function KeyForm({
                   className="input"
                   type="number"
                   min={0}
-                  step="0.01"
+                  step="0.0001"
                   value={row.output_price_per_million}
                   onChange={(e) => setPrice(m, "output_price_per_million", e.target.value)}
                 />
@@ -386,7 +386,7 @@ export default function KeyForm({
                   className="input"
                   type="number"
                   min={0}
-                  step="0.01"
+                  step="0.0001"
                   value={row.cache_read_price_per_million}
                   onChange={(e) => setPrice(m, "cache_read_price_per_million", e.target.value)}
                 />
@@ -449,7 +449,7 @@ export default function KeyForm({
                   className="input"
                   type="number"
                   min={0}
-                  step="0.01"
+                  step="0.0001"
                   value={row.input_price_per_million}
                   onChange={(e) => setPrice(m, "input_price_per_million", e.target.value)}
                 />
@@ -459,7 +459,7 @@ export default function KeyForm({
                   className="input"
                   type="number"
                   min={0}
-                  step="0.01"
+                  step="0.0001"
                   value={row.output_price_per_million}
                   onChange={(e) => setPrice(m, "output_price_per_million", e.target.value)}
                 />
@@ -469,7 +469,7 @@ export default function KeyForm({
                   className="input"
                   type="number"
                   min={0}
-                  step="0.01"
+                  step="0.0001"
                   value={row.cache_read_price_per_million}
                   onChange={(e) => setPrice(m, "cache_read_price_per_million", e.target.value)}
                 />
