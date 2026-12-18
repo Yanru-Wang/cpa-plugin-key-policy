@@ -6,7 +6,7 @@ In plain words: you issue your own `cpa_…` keys to clients. Each key only sees
 
 | | |
 |---|---|
-| **Repo** | [origin652/cpa-plugin-key-policy](https://github.com/origin652/cpa-plugin-key-policy) |
+| **Repo** | [Yanru-Wang/cpa-plugin-key-policy](https://github.com/Yanru-Wang/cpa-plugin-key-policy) (fork of [origin652/cpa-plugin-key-policy](https://github.com/origin652/cpa-plugin-key-policy)) |
 | **License** | MIT |
 | **Install** | [CLIProxyAPI Plugins Store](https://github.com/router-for-me/CLIProxyAPI-Plugins-Store) or build from source |
 | **中文说明** | [README.zh-CN.md](./README.zh-CN.md) |
@@ -21,6 +21,20 @@ In plain words: you issue your own `cpa_…` keys to clients. Each key only sees
 4. **Isolate credentials (tiers / groups)** — pin a request to Codex free/team/… or to a **custom classify group** so it never lands on the wrong auth file.
 5. **Multi-target aliases** — one alias can point at several backends (priority or round-robin).
 6. **Web UI** — manage keys, global aliases, and credential classification inside CPA.
+7. **Cap concurrency** — a per-key `max_concurrency` hard limit; see [Highlights in this fork](#highlights-in-this-fork).
+8. **Self-service usage** — key holders can check only their own usage without the management secret.
+
+---
+
+## Highlights in this fork
+
+This fork is based on `origin652/cpa-plugin-key-policy` `v0.5.1` and adds:
+
+- **Beijing-midnight daily windows.** The daily ledger resets at 00:00 UTC+8 (not UTC midnight), matching the operators’ reporting day. Legacy `window_start` values from the same Beijing day are normalized instead of dropping usage.
+- **Scoped weekly reset sync.** `POST /v0/management/plugins/cpa-key-policy/usage/sync-weekly` accepts `window_start`, `reset`, and optional `key_ids`. One upstream Codex quota reset can now refill only the downstream keys riding on that account; unknown ids return `400 unknown_key`, and the call persists before returning.
+- **Per-key concurrency cap.** `max_concurrency` (0 = unlimited) is enforced at `frontend_auth.authenticate`: the request acquires a lease and `usage.handle` releases it, including failed requests. Leases expire after 30 minutes if the host drops the record. Per-call image/video requests are intentionally exempt because CPA never emits `usage.handle` for them. Current leases are visible as `concurrency_usage` in `/status`.
+- **Key-holder self-service page.** `/v0/resource/plugins/cpa-key-policy/self` lets a client see only their own daily/weekly usage, limits, per-alias breakdown and cache hit rate by presenting their own `cpa_…` key. The `/self-usage` endpoint derives identity from that key and never accepts a caller-supplied key id; the key is kept in `sessionStorage` only.
+- **Four-decimal prices.** Key and alias price inputs accept `step="0.0001"` so third-decimal prices can be saved from the UI; the embedded UI is rebuilt from source.
 
 ---
 
