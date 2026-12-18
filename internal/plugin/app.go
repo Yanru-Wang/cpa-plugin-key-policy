@@ -515,6 +515,7 @@ func (a *App) managementRegistration() ManagementRegistrationResponse {
 			{Method: http.MethodDelete, Path: base + "/keys", Description: "Delete a downstream CPA key policy by id."},
 			{Method: http.MethodPost, Path: base + "/keys/rotate", Description: "Rotate one downstream CPA key by id."},
 			{Method: http.MethodPost, Path: base + "/keys/reset-rpm", Description: "Reset one downstream CPA key RPM counter by id."},
+			{Method: http.MethodPost, Path: base + "/keys/weekly-limit-bulk", Description: "Set weekly_limit_usd for every key in a group; whitelisted key ids are skipped."},
 			{Method: http.MethodPost, Path: base + "/usage/sync-weekly", Description: "Align weekly usage windows to an upstream quota cycle; key_ids limits it to the given keys (default: all)."},
 			{Method: http.MethodGet, Path: base + "/keys/usage", Description: "Per-alias usage breakdown for one downstream CPA key by id."},
 			{Method: http.MethodGet, Path: base + "/status", Description: "Show cpa-key-policy runtime status."},
@@ -573,6 +574,8 @@ func (a *App) handleManagement(raw []byte) ([]byte, error) {
 		return OKEnvelope(a.rotateKey(idFromRequest(req.Query, req.Body)))
 	case req.Method == http.MethodPost && path == base+"/keys/reset-rpm":
 		return OKEnvelope(a.resetRPM(idFromRequest(req.Query, req.Body)))
+	case req.Method == http.MethodPost && path == base+"/keys/weekly-limit-bulk":
+		return OKEnvelope(a.bulkWeeklyLimit(req.Body))
 	case req.Method == http.MethodPost && path == base+"/usage/sync-weekly":
 		return OKEnvelope(a.syncWeeklyUsage(req.Body))
 	case req.Method == http.MethodGet && path == base+"/keys/usage":
@@ -679,6 +682,7 @@ type keyWriteRequest struct {
 	Key                 string               `json:"key,omitempty"`
 	RPM                 *int                 `json:"rpm,omitempty"`
 	MaxConcurrency      *int                 `json:"max_concurrency,omitempty"`
+	KeyGroup            *string              `json:"key_group,omitempty"`
 	Models              []policy.ModelRule   `json:"models,omitempty"`
 	Aliases             []policy.KeyAliasRef `json:"aliases,omitempty"`
 	DailyLimitUSD       *float64             `json:"daily_limit_usd,omitempty"`
@@ -693,6 +697,7 @@ type publicKey struct {
 	KeyPreview          string               `json:"key_preview"`
 	RPM                 int                  `json:"rpm"`
 	MaxConcurrency      int                  `json:"max_concurrency"`
+	KeyGroup            string               `json:"key_group,omitempty"`
 	Models              []policy.ModelRule   `json:"models"`
 	Aliases             []policy.KeyAliasRef `json:"aliases"`
 	DailyLimitUSD       float64              `json:"daily_limit_usd"`
@@ -738,6 +743,10 @@ func (a *App) createKey(body []byte) ManagementResponse {
 	if req.MaxConcurrency != nil {
 		maxConcurrency = *req.MaxConcurrency
 	}
+	keyGroup := ""
+	if req.KeyGroup != nil {
+		keyGroup = strings.TrimSpace(*req.KeyGroup)
+	}
 	name := req.ID
 	if req.Name != nil && strings.TrimSpace(*req.Name) != "" {
 		name = strings.TrimSpace(*req.Name)
@@ -750,6 +759,7 @@ func (a *App) createKey(body []byte) ManagementResponse {
 		KeyPreview:          policy.PreviewKey(plain),
 		RPM:                 rpm,
 		MaxConcurrency:      maxConcurrency,
+		KeyGroup:            keyGroup,
 		Models:              req.Models,
 		Aliases:             req.Aliases,
 		DailyLimitUSD:       applyFloat64(req.DailyLimitUSD, 0),
@@ -802,6 +812,9 @@ func (a *App) patchKey(body []byte) ManagementResponse {
 		// Existing leases were taken under the old limit; drop them so the
 		// new value takes effect immediately.
 		a.store.ResetConcurrency(id)
+	}
+	if req.KeyGroup != nil {
+		current.KeyGroup = strings.TrimSpace(*req.KeyGroup)
 	}
 	if req.DailyLimitUSD != nil {
 		current.DailyLimitUSD = *req.DailyLimitUSD
@@ -861,6 +874,76 @@ func (a *App) resetRPM(id string) ManagementResponse {
 // keyUsage returns the per-alias usage breakdown for one downstream key (the
 // key detail subpage data source). id is taken from the query string (or body),
 // matching the rotate/reset-rpm/delete convention.
+type weeklyLimitBulkRequest struct {
+	KeyGroup       string   `json:"key_group"`
+	WeeklyLimitUSD *float64 `json:"weekly_limit_usd"`
+	Whitelist      []string `json:"whitelist"`
+}
+
+// bulkWeeklyLimit applies one weekly USD cap to every key in a group. The
+// whitelist is scoped to this call: listed keys are reported as skipped and
+// keep their existing limit. Unknown whitelist ids are rejected so a typo
+// cannot silently leave the intended key exposed.
+func (a *App) bulkWeeklyLimit(body []byte) ManagementResponse {
+	var req weeklyLimitBulkRequest
+	if err := json.Unmarshal(body, &req); err != nil {
+		return jsonError(http.StatusBadRequest, "invalid_json", err.Error())
+	}
+	group := strings.TrimSpace(req.KeyGroup)
+	if group == "" {
+		return jsonError(http.StatusBadRequest, "missing_group", "key_group is required")
+	}
+	if req.WeeklyLimitUSD == nil {
+		return jsonError(http.StatusBadRequest, "missing_weekly_limit_usd", "weekly_limit_usd is required")
+	}
+	if *req.WeeklyLimitUSD < 0 {
+		return jsonError(http.StatusBadRequest, "invalid_weekly_limit_usd", "weekly_limit_usd cannot be negative")
+	}
+	keys := a.store.Keys()
+	known := make(map[string]struct{}, len(keys))
+	for _, key := range keys {
+		known[key.ID] = struct{}{}
+	}
+	whitelist := make(map[string]struct{}, len(req.Whitelist))
+	for _, id := range req.Whitelist {
+		id = strings.TrimSpace(id)
+		if id == "" {
+			continue
+		}
+		if _, ok := known[id]; !ok {
+			return jsonError(http.StatusBadRequest, "unknown_key", "unknown key id: "+id)
+		}
+		whitelist[id] = struct{}{}
+	}
+	updated := make([]string, 0)
+	skipped := make([]string, 0)
+	for _, key := range keys {
+		if key.KeyGroup != group {
+			continue
+		}
+		if _, ok := whitelist[key.ID]; ok {
+			skipped = append(skipped, key.ID)
+			continue
+		}
+		next := key
+		next.WeeklyLimitUSD = *req.WeeklyLimitUSD
+		if err := a.store.UpsertKey(next, true); err != nil {
+			return jsonError(http.StatusInternalServerError, "persist_failed", err.Error())
+		}
+		updated = append(updated, key.ID)
+	}
+	sort.Strings(updated)
+	sort.Strings(skipped)
+	return jsonResponse(http.StatusOK, map[string]any{
+		"key_group":        group,
+		"weekly_limit_usd": *req.WeeklyLimitUSD,
+		"updated":          updated,
+		"skipped":          skipped,
+		"updated_count":    len(updated),
+		"skipped_count":    len(skipped),
+	})
+}
+
 // selfUsage serves a narrow, read-only usage view to a downstream key holder.
 // The identity is derived from the cpa_… key they present; no key id is taken
 // from the request, so one holder cannot read another key's usage.
@@ -945,6 +1028,7 @@ func (a *App) publicKeyFromConfig(key policy.KeyConfig) publicKey {
 		KeyPreview:     key.KeyPreview,
 		RPM:            key.RPM,
 		MaxConcurrency: key.MaxConcurrency,
+		KeyGroup:       key.KeyGroup,
 		// Ensure models/aliases always serialize as [] (never null). A nil slice
 		// would marshal to JSON null, which the UI accesses as .length and
 		// crashes on. Models is derived (resolved from Aliases × global table);

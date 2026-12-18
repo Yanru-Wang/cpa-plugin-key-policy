@@ -13,6 +13,7 @@ export interface KeyFormValues {
   enabled: boolean;
   rpm: number;
   max_concurrency: number;
+  key_group: string;
   models: ModelRule[];
   daily_limit_usd: number;
   weekly_limit_usd: number;
@@ -86,6 +87,7 @@ export default function KeyForm({
   const [enabled, setEnabled] = useState(initial?.enabled ?? true);
   const [rpm, setRpm] = useState(initial?.rpm ?? 0);
   const [maxConcurrency, setMaxConcurrency] = useState(initial?.max_concurrency ?? 0);
+  const [keyGroup, setKeyGroup] = useState(initial?.key_group ?? "");
   const [dailyLimit, setDailyLimit] = useState(initial?.daily_limit_usd ?? 0);
   const [weeklyLimit, setWeeklyLimit] = useState(initial?.weekly_limit_usd ?? 0);
   const [allowModels, setAllowModels] = useState<boolean>(initial?.allow_models_endpoint ?? false);
@@ -284,6 +286,7 @@ export default function KeyForm({
         enabled,
         rpm,
         max_concurrency: maxConcurrency,
+        key_group: keyGroup.trim(),
         models: pricedModels,
         daily_limit_usd: dailyLimit,
         weekly_limit_usd: weeklyLimit,
@@ -542,6 +545,15 @@ export default function KeyForm({
                 placeholder={t("keyForm.namePlaceholder")}
               />
             </div>
+            <div className="form-row">
+              <label>{t("keyForm.groupLabel")}</label>
+              <input
+                className="input"
+                value={keyGroup}
+                onChange={(e) => setKeyGroup(e.target.value)}
+                placeholder={t("keyForm.groupPlaceholder")}
+              />
+            </div>
             <div className="form-row kf-switch-row">
               <label className="switch">
                 <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
@@ -737,6 +749,15 @@ export default function KeyForm({
             min={0}
             value={maxConcurrency}
             onChange={(e) => setMaxConcurrency(parseInt(e.target.value || "0", 10) || 0)}
+          />
+        </div>
+        <div className="form-row">
+          <label>{t("keyForm.groupLabel")}</label>
+          <input
+            className="input"
+            value={keyGroup}
+            onChange={(e) => setKeyGroup(e.target.value)}
+            placeholder={t("keyForm.groupPlaceholder")}
           />
         </div>
       </div>

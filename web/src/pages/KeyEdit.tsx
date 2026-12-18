@@ -106,6 +106,7 @@ export default function KeyEdit() {
             name: v.name || undefined,
             enabled: v.enabled,
             rpm: v.rpm,
+            key_group: v.key_group,
             models: v.models,
             daily_limit_usd: v.daily_limit_usd,
             weekly_limit_usd: v.weekly_limit_usd,

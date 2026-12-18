@@ -4,7 +4,8 @@
     "keyList": "Key 列表",
     "newKey": "新建 Key",
     "mapping": "映射",
-    "logout": "退出"
+    "logout": "退出",
+    "groups": "分组"
   },
   "login": {
     "subTitle": "登录到 CLIProxyAPI",
@@ -79,6 +80,8 @@
     "idPlaceholder": "例如 team-a",
     "nameLabel": "名称（可选）",
     "namePlaceholder": "留空则用 ID",
+    "groupLabel": "分组（可选）",
+    "groupPlaceholder": "例如 team-a",
     "rpmLabel": "RPM（每分钟请求数，0 = 不限）",
     "maxConcurrencyLabel": "最大并发请求数（0 = 不限）",
     "statusLabel": "状态",
@@ -215,6 +218,28 @@
       "tokenMix": "Token 构成",
       "last7Days": "最近 7 天"
     }
+  },
+  "groups": {
+    "title": "分组管理",
+    "description": "为同一分组内的 key 一键设置周限额；勾选的 key 会被跳过并保持原限额。",
+    "refresh": "刷新",
+    "loading": "加载中…",
+    "loadFailed": "加载失败",
+    "empty": "还没有设置分组。请先在 Key 表单里填写分组。",
+    "newKey": "新建 Key",
+    "groupLabel": "分组",
+    "selectGroup": "请选择分组",
+    "weeklyLimitLabel": "周限额（美元，0 = 不限）",
+    "whitelistLabel": "白名单（本次设置跳过）",
+    "whitelistHint": "勾选的 key 不会被本次修改，保留当前周限额。",
+    "submit": "应用到分组",
+    "submitting": "提交中…",
+    "updateFailed": "设置失败",
+    "invalidInput": "请选择分组并填写有效的周限额",
+    "result": "执行结果",
+    "updatedKeys": "已更新",
+    "skippedKeys": "已跳过",
+    "mobileTab": "分组"
   },
   "mapping": {
     "title": "映射管理",

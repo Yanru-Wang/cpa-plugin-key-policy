@@ -4,7 +4,8 @@
     "keyList": "Keys",
     "newKey": "New Key",
     "logout": "Log out",
-    "mapping": "Mapping"
+    "mapping": "Mapping",
+    "groups": "Groups"
   },
   "login": {
     "subTitle": "Sign in to CLIProxyAPI",
@@ -79,6 +80,8 @@
     "idPlaceholder": "e.g. team-a",
     "nameLabel": "Name (optional)",
     "namePlaceholder": "Defaults to ID if empty",
+    "groupLabel": "Group (optional)",
+    "groupPlaceholder": "e.g. team-a",
     "rpmLabel": "RPM (requests per minute, 0 = unlimited)",
     "maxConcurrencyLabel": "Max concurrent requests (0 = unlimited)",
     "statusLabel": "Status",
@@ -215,6 +218,28 @@
       "tokenMix": "Token mix",
       "last7Days": "Last 7 days"
     }
+  },
+  "groups": {
+    "title": "Group management",
+    "description": "Set one weekly limit for every key in a group. Selected keys are skipped and keep their current limit.",
+    "refresh": "Refresh",
+    "loading": "Loading…",
+    "loadFailed": "Failed to load keys",
+    "empty": "No groups yet. Set a group on a key first.",
+    "newKey": "New key",
+    "groupLabel": "Group",
+    "selectGroup": "Select a group",
+    "weeklyLimitLabel": "Weekly limit (USD, 0 = unlimited)",
+    "whitelistLabel": "Whitelist (skip in this update)",
+    "whitelistHint": "Selected keys are left unchanged and keep their current weekly limit.",
+    "submit": "Apply to group",
+    "submitting": "Applying…",
+    "updateFailed": "Failed to update the group",
+    "invalidInput": "Select a group and enter a valid weekly limit",
+    "result": "Result",
+    "updatedKeys": "Updated",
+    "skippedKeys": "Skipped",
+    "mobileTab": "Groups"
   },
   "mapping": {
     "title": "Mapping",

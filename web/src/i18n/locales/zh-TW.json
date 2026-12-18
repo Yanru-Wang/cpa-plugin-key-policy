@@ -3,7 +3,8 @@
     "title": "cpa-key-policy 管理面板",
     "keyList": "Key 列表",
     "newKey": "新建 Key",
-    "logout": "登出"
+    "logout": "登出",
+    "groups": "分組"
   },
   "login": {
     "subTitle": "登入 CLIProxyAPI",
@@ -74,6 +75,8 @@
     "idPlaceholder": "例如 team-a",
     "nameLabel": "名稱（可選）",
     "namePlaceholder": "留空則用 ID",
+    "groupLabel": "分組（可選）",
+    "groupPlaceholder": "例如 team-a",
     "rpmLabel": "RPM（每分鐘請求數，0 = 不限）",
     "maxConcurrencyLabel": "最大並行請求數（0 = 不限）",
     "statusLabel": "狀態",
@@ -206,6 +209,28 @@
       "tokenMix": "Token 構成",
       "last7Days": "最近 7 天"
     }
+  },
+  "groups": {
+    "title": "分組管理",
+    "description": "為同一分組內的 key 一鍵設定每週限額；勾選的 key 會被跳過並保持原限額。",
+    "refresh": "重新整理",
+    "loading": "載入中…",
+    "loadFailed": "載入失敗",
+    "empty": "還沒有設定分組。請先在 Key 表單裡填寫分組。",
+    "newKey": "新建 Key",
+    "groupLabel": "分組",
+    "selectGroup": "請選擇分組",
+    "weeklyLimitLabel": "每週限額（美元，0 = 不限）",
+    "whitelistLabel": "白名單（本次設定跳過）",
+    "whitelistHint": "勾選的 key 不會被本次修改，保留目前每週限額。",
+    "submit": "套用到分組",
+    "submitting": "提交中…",
+    "updateFailed": "設定失敗",
+    "invalidInput": "請選擇分組並填寫有效的每週限額",
+    "result": "執行結果",
+    "updatedKeys": "已更新",
+    "skippedKeys": "已跳過",
+    "mobileTab": "分組"
   },
   "mapping": {
     "globalWeighted": "全域加權輪詢",

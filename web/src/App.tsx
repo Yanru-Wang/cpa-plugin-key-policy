@@ -8,6 +8,7 @@ import KeyNew from "./pages/KeyNew";
 import KeyEdit from "./pages/KeyEdit";
 import KeyUsage from "./pages/KeyUsage";
 import SelfUsage from "./pages/SelfUsage";
+import Groups from "./pages/Groups";
 import ModelPick from "./pages/ModelPick";
 import Mapping, { AliasEditForm, RuleEditForm } from "./pages/Mapping";
 
@@ -30,6 +31,7 @@ function TopNav() {
   const onKeys = loc.pathname === "/keys" || loc.pathname.startsWith("/keys/");
   const onNew = loc.pathname === "/keys/new" || loc.pathname.startsWith("/keys/new/");
   const onMapping = loc.pathname === "/mapping" || loc.pathname.startsWith("/mapping/");
+  const onGroups = loc.pathname === "/groups";
   return (
     <div className="topnav">
       <div className="topnav-inner">
@@ -41,6 +43,7 @@ function TopNav() {
           <Link to="/keys" className={"tn-link" + (onKeys && !onNew ? " active" : "")}>{t("header.keyList")}</Link>
           <Link to="/keys/new" className={"tn-link" + (onNew ? " active" : "")}>{t("header.newKey")}</Link>
           <Link to="/mapping" className={"tn-link" + (onMapping ? " active" : "")}>{t("header.mapping")}</Link>
+          <Link to="/groups" className={"tn-link" + (onGroups ? " active" : "")}>{t("header.groups")}</Link>
           <button
             className="btn sm"
             onClick={() => { clearSession(); nav("/login"); }}
@@ -96,6 +99,7 @@ function Shell() {
         <Route path="/mapping/pick-target" element={<ModelPick />} />
         <Route path="/keys/:id/usage" element={<KeyUsage />} />
         <Route path="/mapping" element={<Mapping />} />
+        <Route path="/groups" element={<Groups />} />
         <Route path="/mapping/alias/:aliasName" element={<AliasEditForm />} />
         <Route path="/mapping/rule/:ruleName" element={<RuleEditForm />} />
         <Route path="*" element={<Navigate to="/keys" replace />} />

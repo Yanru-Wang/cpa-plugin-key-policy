@@ -904,3 +904,106 @@ func TestSelfUsageEndpointAuthenticatesWithDownstreamKey(t *testing.T) {
 		t.Fatalf("unauthenticated status = %d, want 401", unauthed.StatusCode)
 	}
 }
+
+func TestBulkWeeklyLimitSkipsWhitelist(t *testing.T) {
+	app := NewApp()
+	aliceHash := hashForTest(t, "cpa_alice")
+	bobHash := hashForTest(t, "cpa_bob")
+	carolHash := hashForTest(t, "cpa_carol")
+	yaml := []byte(`
+enabled: true
+state_file: "` + filepath.ToSlash(filepath.Join(t.TempDir(), "state.json")) + `"
+keys:
+  - id: alice
+    enabled: true
+    key_hash: "` + aliceHash + `"
+    key_group: g1
+    weekly_limit_usd: 10
+    models:
+      - alias: fast
+        provider: codex
+        target_model: gpt-5-codex
+  - id: bob
+    enabled: true
+    key_hash: "` + bobHash + `"
+    key_group: g1
+    weekly_limit_usd: 20
+    models:
+      - alias: fast
+        provider: codex
+        target_model: gpt-5-codex
+  - id: carol
+    enabled: true
+    key_hash: "` + carolHash + `"
+    key_group: g2
+    weekly_limit_usd: 30
+    models:
+      - alias: fast
+        provider: codex
+        target_model: gpt-5-codex
+`)
+	req, _ := json.Marshal(LifecycleRequest{ConfigYAML: yaml})
+	if _, err := app.HandleMethod(MethodPluginReconfigure, req); err != nil {
+		t.Fatalf("configure: %v", err)
+	}
+	bulkReq, _ := json.Marshal(ManagementRequest{
+		Method: http.MethodPost,
+		Path:   "/v0/management/plugins/cpa-key-policy/keys/weekly-limit-bulk",
+		Body:   []byte(`{"key_group":"g1","weekly_limit_usd":400,"whitelist":["bob"]}`),
+	})
+	raw, err := app.HandleMethod(MethodManagementHandle, bulkReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp := managementResponseFromEnvelope(t, raw)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("bulk status = %d, body = %s", resp.StatusCode, resp.Body)
+	}
+	var got struct {
+		Updated []string `json:"updated"`
+		Skipped []string `json:"skipped"`
+	}
+	if err := json.Unmarshal(resp.Body, &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Updated) != 1 || got.Updated[0] != "alice" || len(got.Skipped) != 1 || got.Skipped[0] != "bob" {
+		t.Fatalf("bulk result = %+v, want updated=[alice] skipped=[bob]", got)
+	}
+	listReq, _ := json.Marshal(ManagementRequest{
+		Method: http.MethodGet,
+		Path:   "/v0/management/plugins/cpa-key-policy/keys",
+	})
+	raw, err = app.HandleMethod(MethodManagementHandle, listReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listResp := managementResponseFromEnvelope(t, raw)
+	var list struct {
+		Keys []struct {
+			ID             string  `json:"id"`
+			WeeklyLimitUSD float64 `json:"weekly_limit_usd"`
+		} `json:"keys"`
+	}
+	if err := json.Unmarshal(listResp.Body, &list); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]float64{"alice": 400, "bob": 20, "carol": 30}
+	for _, key := range list.Keys {
+		if key.WeeklyLimitUSD != want[key.ID] {
+			t.Fatalf("key %s weekly limit = %v, want %v", key.ID, key.WeeklyLimitUSD, want[key.ID])
+		}
+	}
+
+	badReq, _ := json.Marshal(ManagementRequest{
+		Method: http.MethodPost,
+		Path:   "/v0/management/plugins/cpa-key-policy/keys/weekly-limit-bulk",
+		Body:   []byte(`{"key_group":"g1","weekly_limit_usd":400,"whitelist":["nobody"]}`),
+	})
+	raw, err = app.HandleMethod(MethodManagementHandle, badReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if badResp := managementResponseFromEnvelope(t, raw); badResp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("unknown whitelist status = %d, want 400", badResp.StatusCode)
+	}
+}

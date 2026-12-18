@@ -5,6 +5,8 @@ import type {
   CreateKeyResponse,
   RotateKeyResponse,
   KeyUsageResponse,
+  WeeklyLimitBulkRequest,
+  WeeklyLimitBulkResponse,
 } from "../types";
 
 export async function listKeys(): Promise<KeyPublic[]> {
@@ -46,6 +48,19 @@ export async function rotateKey(id: string): Promise<RotateKeyResponse> {
 export async function resetRPM(id: string): Promise<void> {
   const c = apiClient();
   await c.post(pluginPath("/keys/reset-rpm"), { id });
+}
+
+// Set one weekly USD limit for every key in a group. Whitelisted key ids are
+// skipped and keep their existing limit.
+export async function setGroupWeeklyLimit(
+  req: WeeklyLimitBulkRequest,
+): Promise<WeeklyLimitBulkResponse> {
+  const c = apiClient();
+  const { data } = await c.post<WeeklyLimitBulkResponse>(
+    pluginPath("/keys/weekly-limit-bulk"),
+    req,
+  );
+  return data;
 }
 
 // fetchKeyUsage returns the per-alias usage breakdown for one key (the key

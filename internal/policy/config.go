@@ -37,8 +37,11 @@ type KeyConfig struct {
 	KeyPreview string `yaml:"key_preview" json:"key_preview"`
 	RPM        int    `yaml:"rpm" json:"rpm"`
 	// MaxConcurrency caps in-flight requests for this key. 0 = unlimited.
-	MaxConcurrency int         `yaml:"max_concurrency,omitempty" json:"max_concurrency,omitempty"`
-	Models         []ModelRule `yaml:"models" json:"models"`
+	MaxConcurrency int `yaml:"max_concurrency,omitempty" json:"max_concurrency,omitempty"`
+	// KeyGroup is an operator-defined label for bulk operations. It is distinct
+	// from ModelRule.Group, which filters CPA credential tiers.
+	KeyGroup string      `yaml:"key_group,omitempty" json:"key_group,omitempty"`
+	Models   []ModelRule `yaml:"models" json:"models"`
 	// Aliases references global alias mappings by name. When non-empty, the key
 	// uses these aliases for routing and billing. Per-key price overrides are
 	// optional (nil = use global alias pricing). This field coexists with
@@ -439,6 +442,7 @@ func normalizeConfig(cfg *Config) error {
 		key.Name = strings.TrimSpace(key.Name)
 		key.KeyHash = strings.TrimSpace(key.KeyHash)
 		key.KeyPreview = strings.TrimSpace(key.KeyPreview)
+		key.KeyGroup = strings.TrimSpace(key.KeyGroup)
 		if key.ID == "" {
 			return errors.New("key id is required")
 		}

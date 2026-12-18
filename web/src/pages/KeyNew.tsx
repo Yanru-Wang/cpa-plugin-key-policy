@@ -42,6 +42,7 @@ export default function KeyNew() {
             name: v.name || undefined,
             enabled: v.enabled,
             rpm: v.rpm,
+            key_group: v.key_group || undefined,
             models: v.models,
             daily_limit_usd: v.daily_limit_usd,
             weekly_limit_usd: v.weekly_limit_usd,

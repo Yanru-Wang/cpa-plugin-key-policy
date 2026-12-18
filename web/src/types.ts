@@ -53,6 +53,7 @@ export interface KeyPublic {
   key_preview: string;
   rpm: number;
   max_concurrency?: number;
+  key_group?: string;
   models: ModelRule[];
   aliases?: KeyAliasRef[];
   daily_limit_usd: number;
@@ -71,11 +72,27 @@ export interface KeyWriteRequest {
   key?: string;
   rpm?: number;
   max_concurrency?: number;
+  key_group?: string;
   models?: ModelRule[];
   aliases?: KeyAliasRef[];
   daily_limit_usd?: number;
   weekly_limit_usd?: number;
   allow_models_endpoint?: boolean;
+}
+
+export interface WeeklyLimitBulkRequest {
+  key_group: string;
+  weekly_limit_usd: number;
+  whitelist: string[];
+}
+
+export interface WeeklyLimitBulkResponse {
+  key_group: string;
+  weekly_limit_usd: number;
+  updated: string[];
+  skipped: string[];
+  updated_count: number;
+  skipped_count: number;
 }
 
 export interface CreateKeyResponse {
