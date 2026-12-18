@@ -75,6 +75,7 @@
     "nameLabel": "名稱（可選）",
     "namePlaceholder": "留空則用 ID",
     "rpmLabel": "RPM（每分鐘請求數，0 = 不限）",
+    "maxConcurrencyLabel": "最大並行請求數（0 = 不限）",
     "statusLabel": "狀態",
     "enableKey": "啟用此 key",
     "dailyLimitLabel": "每日用量上限（美元，0 = 不限）",

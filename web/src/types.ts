@@ -52,6 +52,7 @@ export interface KeyPublic {
   enabled: boolean;
   key_preview: string;
   rpm: number;
+  max_concurrency?: number;
   models: ModelRule[];
   aliases?: KeyAliasRef[];
   daily_limit_usd: number;
@@ -69,6 +70,7 @@ export interface KeyWriteRequest {
   enabled?: boolean;
   key?: string;
   rpm?: number;
+  max_concurrency?: number;
   models?: ModelRule[];
   aliases?: KeyAliasRef[];
   daily_limit_usd?: number;

@@ -497,6 +497,10 @@ func (a *App) handleUsage(raw []byte) ([]byte, error) {
 		CacheCreationTokens: req.Detail.CacheCreationTokens,
 		TotalTokens:         req.Detail.TotalTokens,
 	})
+	// usage.handle is the only post-request hook CPA fires for both streaming
+	// and non-streaming calls. Release the concurrency lease regardless of the
+	// outcome so a failed request never leaves a slot occupied.
+	a.store.ReleaseConcurrency(req.APIKey)
 	return OKEnvelope(UsageHandleResponse{})
 }
 
@@ -665,6 +669,7 @@ type keyWriteRequest struct {
 	Enabled             *bool                `json:"enabled,omitempty"`
 	Key                 string               `json:"key,omitempty"`
 	RPM                 *int                 `json:"rpm,omitempty"`
+	MaxConcurrency      *int                 `json:"max_concurrency,omitempty"`
 	Models              []policy.ModelRule   `json:"models,omitempty"`
 	Aliases             []policy.KeyAliasRef `json:"aliases,omitempty"`
 	DailyLimitUSD       *float64             `json:"daily_limit_usd,omitempty"`
@@ -678,6 +683,7 @@ type publicKey struct {
 	Enabled             bool                 `json:"enabled"`
 	KeyPreview          string               `json:"key_preview"`
 	RPM                 int                  `json:"rpm"`
+	MaxConcurrency      int                  `json:"max_concurrency"`
 	Models              []policy.ModelRule   `json:"models"`
 	Aliases             []policy.KeyAliasRef `json:"aliases"`
 	DailyLimitUSD       float64              `json:"daily_limit_usd"`
@@ -719,6 +725,10 @@ func (a *App) createKey(body []byte) ManagementResponse {
 	if req.RPM != nil {
 		rpm = *req.RPM
 	}
+	maxConcurrency := 0
+	if req.MaxConcurrency != nil {
+		maxConcurrency = *req.MaxConcurrency
+	}
 	name := req.ID
 	if req.Name != nil && strings.TrimSpace(*req.Name) != "" {
 		name = strings.TrimSpace(*req.Name)
@@ -730,6 +740,7 @@ func (a *App) createKey(body []byte) ManagementResponse {
 		KeyHash:             hash,
 		KeyPreview:          policy.PreviewKey(plain),
 		RPM:                 rpm,
+		MaxConcurrency:      maxConcurrency,
 		Models:              req.Models,
 		Aliases:             req.Aliases,
 		DailyLimitUSD:       applyFloat64(req.DailyLimitUSD, 0),
@@ -776,6 +787,12 @@ func (a *App) patchKey(body []byte) ManagementResponse {
 	}
 	if req.RPM != nil {
 		current.RPM = *req.RPM
+	}
+	if req.MaxConcurrency != nil {
+		current.MaxConcurrency = *req.MaxConcurrency
+		// Existing leases were taken under the old limit; drop them so the
+		// new value takes effect immediately.
+		a.store.ResetConcurrency(id)
 	}
 	if req.DailyLimitUSD != nil {
 		current.DailyLimitUSD = *req.DailyLimitUSD
@@ -891,11 +908,12 @@ func (a *App) publicKeys(keys []policy.KeyConfig) []publicKey {
 
 func (a *App) publicKeyFromConfig(key policy.KeyConfig) publicKey {
 	out := publicKey{
-		ID:         key.ID,
-		Name:       key.Name,
-		Enabled:    key.Enabled,
-		KeyPreview: key.KeyPreview,
-		RPM:        key.RPM,
+		ID:             key.ID,
+		Name:           key.Name,
+		Enabled:        key.Enabled,
+		KeyPreview:     key.KeyPreview,
+		RPM:            key.RPM,
+		MaxConcurrency: key.MaxConcurrency,
 		// Ensure models/aliases always serialize as [] (never null). A nil slice
 		// would marshal to JSON null, which the UI accesses as .length and
 		// crashes on. Models is derived (resolved from Aliases × global table);

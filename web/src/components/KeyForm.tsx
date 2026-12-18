@@ -12,6 +12,7 @@ export interface KeyFormValues {
   name: string;
   enabled: boolean;
   rpm: number;
+  max_concurrency: number;
   models: ModelRule[];
   daily_limit_usd: number;
   weekly_limit_usd: number;
@@ -84,6 +85,7 @@ export default function KeyForm({
   const [name, setName] = useState(initial?.name ?? "");
   const [enabled, setEnabled] = useState(initial?.enabled ?? true);
   const [rpm, setRpm] = useState(initial?.rpm ?? 0);
+  const [maxConcurrency, setMaxConcurrency] = useState(initial?.max_concurrency ?? 0);
   const [dailyLimit, setDailyLimit] = useState(initial?.daily_limit_usd ?? 0);
   const [weeklyLimit, setWeeklyLimit] = useState(initial?.weekly_limit_usd ?? 0);
   const [allowModels, setAllowModels] = useState<boolean>(initial?.allow_models_endpoint ?? false);
@@ -281,6 +283,7 @@ export default function KeyForm({
         name: name.trim(),
         enabled,
         rpm,
+        max_concurrency: maxConcurrency,
         models: pricedModels,
         daily_limit_usd: dailyLimit,
         weekly_limit_usd: weeklyLimit,
@@ -556,6 +559,16 @@ export default function KeyForm({
                 onChange={(e) => setRpm(parseInt(e.target.value || "0", 10) || 0)}
               />
             </div>
+            <div className="form-row">
+              <label>{t("keyForm.maxConcurrencyLabel")}</label>
+              <input
+                className="input"
+                type="number"
+                min={0}
+                value={maxConcurrency}
+                onChange={(e) => setMaxConcurrency(parseInt(e.target.value || "0", 10) || 0)}
+              />
+            </div>
           </>
         ))}
         {section(t("keyForm.mobile.sectionLimits"), (
@@ -712,6 +725,19 @@ export default function KeyForm({
             <span className="track"><span className="thumb" /></span>
             <span>{t("keyForm.enableKey")}</span>
           </label>
+        </div>
+      </div>
+
+      <div className="row2">
+        <div className="form-row">
+          <label>{t("keyForm.maxConcurrencyLabel")}</label>
+          <input
+            className="input"
+            type="number"
+            min={0}
+            value={maxConcurrency}
+            onChange={(e) => setMaxConcurrency(parseInt(e.target.value || "0", 10) || 0)}
+          />
         </div>
       </div>
 

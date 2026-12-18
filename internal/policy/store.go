@@ -21,6 +21,7 @@ type Store struct {
 	keys                     map[string]*KeyConfig
 	keysByHash               map[string]*KeyConfig
 	limiter                  *RateLimiter
+	concurrency              *ConcurrencyLimiter
 	usage                    *usageLedger
 	// flusher for periodically persisting the usage ledger to the state file.
 	flusher *usageFlusher
@@ -58,16 +59,17 @@ const pendingPickTTL = 30 * time.Second
 const pendingPickMaxQueue = 32
 
 type AuthDecision struct {
-	Known       bool
-	Allowed     bool
-	KeyID       string
-	Principal   string
-	Requested   string
-	Rule        ModelRule
-	Reason      string
-	ModelList   bool
-	RateLimited bool
-	CostLimited bool
+	Known              bool
+	Allowed            bool
+	KeyID              string
+	Principal          string
+	Requested          string
+	Rule               ModelRule
+	Reason             string
+	ModelList          bool
+	RateLimited        bool
+	CostLimited        bool
+	ConcurrencyLimited bool
 	// PreCharged reports that this request was billed at access time because
 	// it targets an image/video endpoint whose per_call alias CPA cannot bill
 	// via usage.handle (the XAI executor skips UsageReporter on those paths).
@@ -82,6 +84,7 @@ func NewStore() *Store {
 		keys:         make(map[string]*KeyConfig),
 		keysByHash:   make(map[string]*KeyConfig),
 		limiter:      NewRateLimiter(),
+		concurrency:  NewConcurrencyLimiter(),
 		usage:        newUsageLedger(time.Now),
 		rrCounters:   make(map[string]int),
 		pendingPicks: make(map[string][]pendingPick),
@@ -95,6 +98,7 @@ func (s *Store) SetClock(now func() time.Time) {
 	}
 	s.mu.Lock()
 	s.limiter = NewRateLimiterWithClock(now)
+	s.concurrency = NewConcurrencyLimiterWithClock(now)
 	s.usage = newUsageLedger(now)
 	s.mu.Unlock()
 }
@@ -285,6 +289,12 @@ func (s *Store) runtimeComponents() (*RateLimiter, *usageLedger) {
 	return limiter, usage
 }
 
+func (s *Store) concurrencyLimiter() *ConcurrencyLimiter {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.concurrency
+}
+
 func (s *Store) StatePath() string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -353,6 +363,17 @@ func (s *Store) Authenticate(method, path string, headers http.Header, query map
 			return decision
 		}
 	}
+	// Per-call image/video requests are charged here and CPA never emits
+	// usage.handle for them, so there is no release signal. Skip the lease
+	// rather than leaving a slot stuck until the TTL expires.
+	preCharged := decision.Rule.BillingMode == "per_call" && IsImageVideoEndpoint(path)
+	if !preCharged {
+		if limiter := s.concurrencyLimiter(); limiter != nil && !limiter.Acquire(key.ID, key.MaxConcurrency) {
+			decision.ConcurrencyLimited = true
+			decision.Reason = "concurrency_exceeded"
+			return decision
+		}
+	}
 	decision.Allowed = true
 	decision.Reason = "allowed"
 
@@ -370,7 +391,7 @@ func (s *Store) Authenticate(method, path string, headers http.Header, query map
 	// path is an image/video endpoint, charge now, at access time. This is
 	// unconditional (we cannot observe the upstream outcome here), so failed
 	// requests are also charged — a known trade-off surfaced in the UI.
-	if decision.Rule.BillingMode == "per_call" && IsImageVideoEndpoint(path) {
+	if preCharged {
 		alias := decision.Rule.Alias
 		if alias == "" {
 			alias = decision.Requested
@@ -702,6 +723,30 @@ func (s *Store) ResetUsage(id string) {
 	_, usage := s.runtimeComponents()
 	if usage != nil {
 		usage.resetUsage(id)
+	}
+}
+
+// ReleaseConcurrency frees one in-flight slot for the key that owns apiKeyOrID.
+// CPA reports the principal (key ID) in usage.handle; a plaintext key is also
+// accepted for callers that still hold it. Unknown keys are a no-op.
+func (s *Store) ReleaseConcurrency(apiKeyOrID string) {
+	key := s.findByID(apiKeyOrID)
+	if key == nil {
+		key = s.findBySecret(apiKeyOrID)
+	}
+	if key == nil {
+		return
+	}
+	if limiter := s.concurrencyLimiter(); limiter != nil {
+		limiter.Release(key.ID)
+	}
+}
+
+// ResetConcurrency drops all in-flight leases for a key, used when an
+// operator changes its limit.
+func (s *Store) ResetConcurrency(id string) {
+	if limiter := s.concurrencyLimiter(); limiter != nil {
+		limiter.Reset(id)
 	}
 }
 
@@ -1451,12 +1496,17 @@ func (s *Store) Status() map[string]any {
 	if limiter != nil {
 		rpmUsage = limiter.Snapshot()
 	}
+	concurrencyUsage := map[string]int{}
+	if s.concurrency != nil {
+		concurrencyUsage = s.concurrency.Snapshot()
+	}
 	out := map[string]any{
 		"enabled":                     enabled,
 		"global_weighted_round_robin": globalWeightedRoundRobin,
 		"state_file":                  statePath,
 		"key_count":                   len(keys),
 		"rpm_usage":                   rpmUsage,
+		"concurrency_usage":           concurrencyUsage,
 		"usage":                       usageSummaryForKeys(usage, keys),
 	}
 	return out

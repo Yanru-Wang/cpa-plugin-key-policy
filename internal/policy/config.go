@@ -30,13 +30,15 @@ type Config struct {
 }
 
 type KeyConfig struct {
-	ID         string      `yaml:"id" json:"id"`
-	Name       string      `yaml:"name" json:"name"`
-	Enabled    bool        `yaml:"enabled" json:"enabled"`
-	KeyHash    string      `yaml:"key_hash" json:"key_hash"`
-	KeyPreview string      `yaml:"key_preview" json:"key_preview"`
-	RPM        int         `yaml:"rpm" json:"rpm"`
-	Models     []ModelRule `yaml:"models" json:"models"`
+	ID         string `yaml:"id" json:"id"`
+	Name       string `yaml:"name" json:"name"`
+	Enabled    bool   `yaml:"enabled" json:"enabled"`
+	KeyHash    string `yaml:"key_hash" json:"key_hash"`
+	KeyPreview string `yaml:"key_preview" json:"key_preview"`
+	RPM        int    `yaml:"rpm" json:"rpm"`
+	// MaxConcurrency caps in-flight requests for this key. 0 = unlimited.
+	MaxConcurrency int         `yaml:"max_concurrency,omitempty" json:"max_concurrency,omitempty"`
+	Models         []ModelRule `yaml:"models" json:"models"`
 	// Aliases references global alias mappings by name. When non-empty, the key
 	// uses these aliases for routing and billing. Per-key price overrides are
 	// optional (nil = use global alias pricing). This field coexists with
@@ -449,6 +451,9 @@ func normalizeConfig(cfg *Config) error {
 		}
 		if key.RPM < 0 {
 			return fmt.Errorf("key %q rpm cannot be negative", key.ID)
+		}
+		if key.MaxConcurrency < 0 {
+			return fmt.Errorf("key %q max_concurrency cannot be negative", key.ID)
 		}
 		if key.DailyLimitUSD < 0 {
 			return fmt.Errorf("key %q daily_limit_usd cannot be negative", key.ID)

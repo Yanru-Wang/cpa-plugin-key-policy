@@ -809,3 +809,62 @@ func TestSafePluginCallRecoversPanic(t *testing.T) {
 		t.Fatalf("safePluginCall response=%q error=%v", response, err)
 	}
 }
+
+func TestAppConcurrencyLeaseReleasedByUsageHandle(t *testing.T) {
+	app := NewApp()
+	plain := "cpa_concurrency_plugin"
+	hash := hashForTest(t, plain)
+	yaml := []byte(`
+enabled: true
+state_file: "` + filepath.ToSlash(filepath.Join(t.TempDir(), "state.json")) + `"
+keys:
+  - id: team-a
+    name: Team A
+    enabled: true
+    key_hash: "` + hash + `"
+    max_concurrency: 1
+    models:
+      - alias: fast
+        provider: codex
+        target_model: gpt-5-codex
+`)
+	req, _ := json.Marshal(LifecycleRequest{ConfigYAML: yaml})
+	if _, err := app.HandleMethod(MethodPluginReconfigure, req); err != nil {
+		t.Fatalf("configure: %v", err)
+	}
+	authenticate := func() bool {
+		t.Helper()
+		authReq, _ := json.Marshal(FrontendAuthRequest{
+			Method:  "POST",
+			Path:    "/v1/chat/completions",
+			Headers: http.Header{"Authorization": {"Bearer " + plain}},
+			Body:    []byte(`{"model":"fast"}`),
+		})
+		raw, err := app.HandleMethod(MethodFrontendAuthAuthenticate, authReq)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var env Envelope
+		if err := json.Unmarshal(raw, &env); err != nil {
+			t.Fatal(err)
+		}
+		var authresp FrontendAuthResponse
+		if err := json.Unmarshal(env.Result, &authresp); err != nil {
+			t.Fatal(err)
+		}
+		return authresp.Authenticated
+	}
+	if !authenticate() {
+		t.Fatal("first auth should succeed")
+	}
+	if authenticate() {
+		t.Fatal("second auth should be blocked by max_concurrency=1")
+	}
+	usageReq, _ := json.Marshal(UsageHandleRequest{APIKey: "team-a", Alias: "fast", Model: "gpt-5-codex"})
+	if _, err := app.HandleMethod(MethodUsageHandle, usageReq); err != nil {
+		t.Fatal(err)
+	}
+	if !authenticate() {
+		t.Fatal("auth should succeed after usage.handle releases the lease")
+	}
+}

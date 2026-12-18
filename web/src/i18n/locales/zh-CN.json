@@ -80,6 +80,7 @@
     "nameLabel": "名称（可选）",
     "namePlaceholder": "留空则用 ID",
     "rpmLabel": "RPM（每分钟请求数，0 = 不限）",
+    "maxConcurrencyLabel": "最大并发请求数（0 = 不限）",
     "statusLabel": "状态",
     "enableKey": "启用此 key",
     "dailyLimitLabel": "每日用量上限（美元，0 = 不限）",
